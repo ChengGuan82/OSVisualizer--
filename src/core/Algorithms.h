@@ -16,6 +16,13 @@ struct ScheduleResult {
     double averageWaiting = 0, averageTurnaround = 0, utilization = 0;
 };
 enum class Scheduling { FCFS, SJF, SRTF, RR, Priority };
+enum class CpuAction { Arrive, Dispatch, Idle, Requeue, Preempt, Finish };
+struct CpuEvent {
+    int time, running, subject, remaining, completed;
+    CpuAction action;
+    std::vector<int> ready;
+};
+std::vector<CpuEvent> cpuEvents(const ScheduleResult&, Scheduling);
 class Scheduler {
 public:
     virtual ~Scheduler() = default;

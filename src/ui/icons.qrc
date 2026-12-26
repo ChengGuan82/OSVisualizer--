@@ -1,4 +1,11 @@
 <RCC><qresource prefix="/icons">
   <file alias="arrow-up.svg">icons/arrow-up.svg</file>
   <file alias="arrow-down.svg">icons/arrow-down.svg</file>
+  <file alias="lab.qss">lab.qss</file>
+  <file alias="cpu.svg">icons/cpu.svg</file>
+  <file alias="pages.svg">icons/pages.svg</file>
+  <file alias="bank.svg">icons/bank.svg</file>
+  <file alias="disk.svg">icons/disk.svg</file>
+  <file alias="logo.svg">icons/logo.svg</file>
+  <file alias="home.svg">icons/home.svg</file>
 </qresource></RCC>

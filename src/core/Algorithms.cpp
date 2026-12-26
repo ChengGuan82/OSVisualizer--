@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <numeric>
 #include <queue>
+#include <map>
 #include <set>
 #include <stdexcept>
 #include <tuple>
@@ -93,6 +94,78 @@ ScheduleResult StandardScheduler::run(const std::vector<Process>& input) const {
     result.averageTurnaround /= n;
     result.utilization = double(busy) / time;
     return result;
+}
+
+// Build presentation events from the scheduler's final decisions. Never
+// decide who runs here. The queue order explains each recorded dispatch.
+std::vector<CpuEvent> cpuEvents(const ScheduleResult& result, Scheduling strategy) {
+    std::vector<CpuEvent> events;
+    if (result.timeline.empty()) return events;
+    const auto& arrivals = result.arrivals;
+    std::vector<int> ready, remaining;
+    std::map<int,int> index;
+    for (const auto& p : arrivals) {
+        index[p.pid] = int(remaining.size());
+        remaining.push_back(p.burst);
+    }
+    size_t next = 0;
+    int time = 0, running = -1, completed = 0;
+    auto record = [&](CpuAction action, int pid) {
+        CpuEvent e{time, running, pid, running < 0 ? 0 : remaining[index.at(running)], completed, action, {}};
+        for (int i : ready) e.ready.push_back(arrivals[i].pid);
+        events.push_back(std::move(e));
+    };
+    auto enqueue = [&](int i) {
+        ready.push_back(i);
+        if (strategy == Scheduling::RR) return;
+        auto rank = [&](int j) {
+            if (strategy == Scheduling::Priority) return arrivals[j].priority;
+            if (strategy == Scheduling::SJF) return arrivals[j].burst;
+            if (strategy == Scheduling::SRTF) return remaining[j];
+            return 0;
+        };
+        std::sort(ready.begin(), ready.end(), [&](int a, int b) {
+            return std::make_pair(rank(a),a) < std::make_pair(rank(b),b);
+        });
+    };
+    auto advance = [&](int end) {
+        if (running >= 0) remaining[index.at(running)] -= end - time;
+        time = end;
+    };
+    auto admit = [&](int until) {
+        while (next < arrivals.size() && arrivals[next].arrival <= until) {
+            advance(arrivals[next].arrival);
+            enqueue(int(next));
+            record(CpuAction::Arrive, arrivals[next].pid);
+            ++next;
+        }
+    };
+    for (const auto& slice : result.timeline) {
+        admit(slice.start);
+        if (slice.pid < 0) {
+            record(CpuAction::Idle, -1);
+            advance(slice.end);
+            continue;
+        }
+        int i = index.at(slice.pid);
+        if (ready.empty() || ready.front() != i) throw std::logic_error("调度轨迹与队列不一致");
+        ready.erase(ready.begin());
+        running = slice.pid;
+        record(CpuAction::Dispatch, running);
+        admit(slice.end - 1);
+        advance(slice.end);
+        if (!remaining[i]) {
+            running = -1;
+            ++completed;
+            record(CpuAction::Finish, slice.pid);
+        } else {
+            admit(slice.end); // Arrivals at expiry enter before the outgoing PID.
+            running = -1;
+            enqueue(i);
+            record(strategy == Scheduling::RR ? CpuAction::Requeue : CpuAction::Preempt, slice.pid);
+        }
+    }
+    return events;
 }
 
 // Based on exp/OS-exp6/GUI/page_replacement_alg.cpp. Frames are physical slots,

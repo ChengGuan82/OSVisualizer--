@@ -2,13 +2,14 @@
 #include <QMainWindow>
 #include <QTimer>
 #include "core/Algorithms.h"
+namespace osvui { class Metrics; class ReplayBar; class QueueView; }
 class QTableWidget;
 class QComboBox;
 class QSpinBox;
 class QLineEdit;
 class QLabel;
 class QPushButton;
-class QSlider;
+class QScrollArea;
 class QStackedWidget;
 class GanttChart;
 class FrameChart;
@@ -25,7 +26,7 @@ private:
     void runCpu();
     void runPages();
     void renderStep();
-    void stopPlayback();
+    void renderCpu(int step);
     void invalidateCpu();
     void invalidatePages();
     void exportCpu();
@@ -39,13 +40,20 @@ private:
     QComboBox *cpuAlgorithm_{}, *pageAlgorithm_{};
     QSpinBox *quantum_{}, *frameCount_{};
     QLineEdit* references_{};
-    QLabel *cpuStats_{}, *cpuMessage_{}, *pageStats_{}, *pageMessage_{}, *stepLabel_{};
+    osvui::Metrics *cpuStats_{}, *pageStats_{};
+    QLabel *cpuMessage_{}, *pageMessage_{}, *cpuEventText_{};
     QLabel *cpuHelp_{}, *pageHelp_{}, *lruOrder_{};
-    QPushButton *play_{}, *previous_{}, *next_{}, *cpuExport_{}, *pageExport_{};
-    QSlider* stepSlider_{};
+    QPushButton *cpuExport_{}, *pageExport_{};
+    osvui::ReplayBar *cpuReplay_{}, *pageReplay_{};
+    osvui::QueueView* queue_{};
+    QScrollArea* ganttScroll_{};
+    int cpuEventIndex_=0;
+    std::vector<osv::CpuEvent> cpuEvents_;
+    std::vector<int> finished_;
+    bool presentation_=false;
+    Qt::WindowStates oldState_{};
     GanttChart* gantt_{};
     FrameChart* frames_{};
-    QTimer timer_;
     QTimer cpuRefresh_, pageRefresh_;
     osv::ScheduleResult schedule_;
     osv::PageResult pages_;

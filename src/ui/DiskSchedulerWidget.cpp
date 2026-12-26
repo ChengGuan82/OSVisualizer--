@@ -14,19 +14,19 @@ protected:
     void paintEvent(QPaintEvent* event)override{
         QPainter p(this);p.setRenderHint(QPainter::Antialiasing);
         auto x=[&](int track){return 68.0+double(track)*(width()-160)/std::max(1,input_.maxTrack);};
-        p.setPen(QColor("#879aa3"));
+        p.setPen(QColor("#858f96"));
         for(int k=0;k<=4;++k){int track=int(static_cast<long long>(input_.maxTrack)*k/4);double at=x(track);p.drawLine(QPointF(at,30),QPointF(at,height()-12));p.drawText(QRectF(at-30,4,60,20),Qt::AlignCenter,QString::number(track));}
-        p.setPen(QColor("#20313f"));p.drawText(4,51,"起点");
-        p.setBrush(QColor("#138b80"));p.drawEllipse(QPointF(x(input_.head),45),5,5);
+        p.setPen(QColor("#e5e6e4"));p.drawText(4,51,"起点");
+        p.setBrush(QColor("#9ed6bf"));p.drawEllipse(QPointF(x(input_.head),45),5,5);
         p.drawText(QPointF(x(input_.head)+9,49),QString::number(input_.head));
         for(int i=0;i<int(result_.moves.size());++i){
             const auto& m=result_.moves[i];QPointF a(x(m.from),45+i*30),b(x(m.to),75+i*30);
             if(b.y()<event->rect().top()||a.y()>event->rect().bottom())continue;
-            bool active=i<step_;QColor color=active?(m.kind==osv::DiskMoveKind::Request?QColor("#138b80"):QColor("#bf873d")):QColor("#d9e0e2");
+            bool active=i<step_;QColor color=active?(m.kind==osv::DiskMoveKind::Request?QColor("#9ed6bf"):QColor("#eab880")):QColor("#4b5054");
             p.setPen(QPen(color,active?2.5:1,m.kind==osv::DiskMoveKind::Wrap?Qt::DashLine:Qt::SolidLine));p.drawLine(a,b);
             QPointF v=b-a;double length=std::hypot(v.x(),v.y());QPointF u=v/length,normal(-u.y(),u.x());
             p.setPen(Qt::NoPen);p.setBrush(color);p.drawPolygon(QPolygonF{b,b-u*8+normal*4,b-u*8-normal*4});p.drawEllipse(b,3,3);
-            p.setPen(active?QColor("#20313f"):QColor("#aab7bd"));p.drawText(QPointF(4,b.y()+4),QString::number(i+1));
+            p.setPen(active?QColor("#e5e6e4"):QColor("#aeb2b5"));p.drawText(QPointF(4,b.y()+4),QString::number(i+1));
             QString suffix=m.kind==osv::DiskMoveKind::Request?"":m.kind==osv::DiskMoveKind::Boundary?" 边界":" 回绕";
             p.drawText(QPointF(b.x()+8,b.y()+4),QString::number(m.to)+suffix);
         }
@@ -39,25 +39,23 @@ DiskSchedulerWidget::DiskSchedulerWidget(QWidget* parent):QWidget(parent){
     // Migrate exp/OS-exp7/GUI/DiskScheduler.cpp's input → strategy → result flow.
     // Replace hidden random requests and QString algorithm results with editable
     // requests and pure-C++ trace objects shared by the path, table and comparison.
-    auto* root=new QVBoxLayout(this);root->setContentsMargins(28,24,28,24);root->setSpacing(12);
-    root->addWidget(label("DISK SCHEDULING  /  04","eyebrow"));root->addWidget(label("磁盘调度实验室","title"));
-    root->addWidget(label("基于实验 7 迁移：同一请求序列比较四种策略，逐步观察磁头移动。默认示例可直接运行。"));
-    QVBoxLayout* inputs;root->addWidget(card(inputs));auto* row=new QHBoxLayout;
+    auto* root=new QVBoxLayout(this);root->setContentsMargins(24,18,24,18);root->setSpacing(9);
+    root->addWidget(label("磁盘调度","title"));
+    QVBoxLayout* inputs;auto* settings=card(inputs);settings->setProperty("parameters",true);root->addWidget(settings);auto* row=new QHBoxLayout;
     head_=new QSpinBox;head_->setRange(0,1000000);maximum_=new QSpinBox;maximum_->setRange(1,1000000);
     algorithm_=new QComboBox;algorithm_->addItems({"FCFS","SSTF","SCAN","C-SCAN"});
     direction_=new QComboBox;direction_->addItems({"向右 / 增大","向左 / 减小"});
     row->addWidget(label("磁头"));row->addWidget(head_);row->addWidget(label("最大磁道号"));row->addWidget(maximum_);
     row->addWidget(algorithm_);row->addWidget(direction_);auto* load=button("载入示例");row->addWidget(load);inputs->addLayout(row);
     requests_=new QLineEdit;requests_->setPlaceholderText("磁道请求，空格或逗号分隔；留空表示无请求");inputs->addWidget(requests_);
-    inputs->addWidget(label("磁道范围为 0～最大磁道号。SCAN 到边界再反向；C-SCAN 回绕也计入移动量。最后一个请求完成后停止；重复请求分别服务。"));
-    status_=label("","stats");root->addWidget(status_);message_=label("");root->addWidget(message_);
-    QVBoxLayout* visual;root->addWidget(card(visual),1);visual->addWidget(label("盘片与磁头 · 逐步观察寻道","section"));
+    status_=new Metrics({"当前磁头","已移动","全程移动","每请求平均"});root->addWidget(status_);message_=label("");root->addWidget(message_);
+    QVBoxLayout* visual;root->addWidget(card(visual),1);
     auto* split=new QHBoxLayout;auto* scroll=new QScrollArea;pathScroll_=scroll;scroll->setWidgetResizable(true);scroll->setMinimumHeight(290);scroll->setMaximumHeight(400);
     chart_=new DiskPathChart;scroll->setWidget(chart_);auto* tabs=new QTabWidget;platter_=new DiskPlatterWidget;tabs->addTab(platter_,"盘片与磁头");tabs->addTab(scroll,"磁道路径");split->addWidget(tabs,3);
-    moves_=table({"步骤","起点 → 终点","距离","类型"});moves_->setMinimumHeight(290);moves_->setMaximumHeight(360);split->addWidget(moves_,2);visual->addLayout(split);
+    moves_=table({"步骤","起点 → 终点","距离","类型"});moves_->verticalHeader()->setDefaultSectionSize(28);moves_->setMinimumHeight(290);moves_->setMaximumHeight(360);split->addWidget(moves_,2);visual->addLayout(split);
     replay_=new ReplayBar;visual->addWidget(replay_);sequence_=label("");visual->addWidget(sequence_);
-    visual->addWidget(label("磁头沿半径寻道，盘片旋转使扇区经过磁头。此处为单盘面示意，磁道间距和转速不按实物比例，也不计算旋转延迟。绿色表示请求，橙色表示边界或回绕；点击表格可跳转，上一步或拖动进度会暂停。"));
-    QVBoxLayout* compare;root->addWidget(card(compare));compare->addWidget(label("同组输入 · 四策略对比（完整结果）","section"));
+    visual->addWidget(label("点击表格可跳转。绿色表示请求，橙色表示边界或回绕。盘片仅作示意，移动量不含旋转延迟。"));
+    QVBoxLayout* compare;root->addWidget(card(compare));compare->addWidget(label("策略对比","section"));
     comparison_=table({"算法","总移动量","每请求平均移动量"});comparison_->setFixedHeight(166);compare->addWidget(comparison_);
     refresh_.setSingleShot(true);refresh_.setInterval(350);connect(&refresh_,&QTimer::timeout,this,[this]{calculate();});
     connect(requests_,&QLineEdit::textChanged,this,[this]{invalidate();refresh_.start();});
@@ -66,6 +64,7 @@ DiskSchedulerWidget::DiskSchedulerWidget(QWidget* parent):QWidget(parent){
     connect(direction_,&QComboBox::currentIndexChanged,this,[this]{calculate();});
     connect(load,&QPushButton::clicked,this,[this]{loadExample();});
     connect(moves_,&QTableWidget::cellClicked,this,[this](int row,int){replay_->seek(row+1);});
+    replay_->speedChanged=[this](double rate){platter_->setRate(rate);};
     replay_->changed=[this](int step){render(step);};replay_->playingChanged=[this](bool playing){platter_->setPlaying(playing);};loadExample();
 }
 void DiskSchedulerWidget::loadExample(){
@@ -75,7 +74,7 @@ void DiskSchedulerWidget::loadExample(){
 }
 void DiskSchedulerWidget::invalidate(){
     valid_=false;result_={};replay_->setCount(0);moves_->setRowCount(0);comparison_->setRowCount(0);chart_->display({}, {},0);platter_->display({}, {},0);
-    status_->setText("等待有效输入");message_->setText("修改后自动重新计算，旧结果已清除。");sequence_->clear();
+    status_->display();message_->setText("修改后自动重新计算，旧结果已清除。");sequence_->clear();
 }
 void DiskSchedulerWidget::calculate(){
     refresh_.stop();invalidate();
@@ -94,12 +93,30 @@ void DiskSchedulerWidget::calculate(){
 }
 void DiskSchedulerWidget::render(int step){
     if(!valid_)return;
+    const QStringList rules={"按输入顺序服务下一请求","服务距磁头最近的请求","沿当前方向依次服务请求","沿固定方向依次服务请求"};
+    QStringList lines={"head ← 初始磁头，distance ← 0", rules[algorithm_->currentIndex()]};
+    if(algorithm_->currentIndex()>=2)lines<<"移至当前方向的物理边界";
+    if(algorithm_->currentIndex()==3)lines<<"回绕至另一端，计入移动量";
+    for(int i=1;i<lines.size();++i)lines[i]+="   ·   distance += |to − head|, head ← to";
+    int line=0;
+    if(step){
+        auto kind=result_.moves[step-1].kind;
+        line=kind==osv::DiskMoveKind::Request?1:kind==osv::DiskMoveKind::Boundary?2:3;
+    }
+    replay_->showCode(lines,line);
     int distance=0;for(int i=0;i<step;++i)distance+=result_.moves[i].distance;
     chart_->display(input_,result_,step);platter_->display(input_,result_,step);
     pathScroll_->ensureVisible(0,45+step*30,0,35);
-    status_->setText(QString("当前磁头  %1   ·   已移动  %2   /   全程移动  %3   ·   每请求平均  %4").arg(step?result_.moves[step-1].to:input_.head).arg(distance).arg(result_.totalMovement).arg(QString::number(result_.averageMovement,'f',2)));
+    status_->display({QString::number(step?result_.moves[step-1].to:input_.head),
+        QString::number(distance), QString::number(result_.totalMovement), QString::number(result_.averageMovement,'f',2)});
     sequence_->setText("完整服务顺序（不含边界与回绕点）："+(result_.sequence.empty()?QString("无请求"):vectorText(result_.sequence)));
-    message_->setText(input_.requests.empty()?"没有请求，磁头保持原位，总移动量和平均移动量均为 0。":QString("%1：方向设置仅影响 SCAN / C-SCAN；SSTF 距离相同时按输入顺序。平均值 = 总移动量 ÷ 请求数。").arg(algorithm_->currentText()));
+    const QStringList hints = {
+        "按输入顺序访问磁道。重复请求分别处理。",
+        "每次选择距离最近的磁道，距离相同时按输入顺序访问。",
+        "沿当前方向访问请求，到达磁道边界后反向。",
+        "沿同一方向访问请求，回绕到另一端的距离也计入总移动量。"
+    };
+    message_->setText(input_.requests.empty() ? "没有请求，磁头保持原位。" : hints.at(algorithm_->currentIndex()));
     moves_->clearSelection();if(step){moves_->selectRow(step-1);moves_->scrollToItem(moves_->item(step-1,0));}
 }
 void DiskSchedulerWidget::showExampleStep(int step){algorithm_->setCurrentIndex(3);loadExample();replay_->seek(step);platter_->settle();}

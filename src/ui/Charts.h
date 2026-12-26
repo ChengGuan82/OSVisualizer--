@@ -2,14 +2,18 @@
 #include <QWidget>
 #include "core/Algorithms.h"
 
+QColor processColor(int pid);
+
 class GanttChart final : public QWidget {
 public:
     explicit GanttChart(QWidget* parent = nullptr);
+    int showTime(int time);
     void setResult(const osv::ScheduleResult& result);
 protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
 private:
+    int cursor_=-1;
     void layoutArrivals();
     double timePosition(int time) const;
     struct ArrivalLabel { QString text; double x; QRectF box; };

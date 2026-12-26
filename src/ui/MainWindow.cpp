@@ -1,4 +1,7 @@
 #include "ui/MainWindow.h"
+#include "ui/Dashboard.h"
+#include "ui/QueueView.h"
+#include "ui/Metrics.h"
 #include "ui/Charts.h"
 #include "ui/BankerWidget.h"
 #include "ui/DiskSchedulerWidget.h"
@@ -26,7 +29,7 @@ void cell(QTableWidget* t, int row, int column, const QString& value) {
 QString number(double n) { return QString::number(n, 'f', 2); }
 QFrame* card(QVBoxLayout*& layout) {
     auto* frame = new QFrame; frame->setObjectName("card"); layout = new QVBoxLayout(frame);
-    layout->setContentsMargins(20, 16, 20, 16); layout->setSpacing(12); return frame;
+    layout->setContentsMargins(16, 12, 16, 12); layout->setSpacing(9); return frame;
 }
 int integer(const QString& text) {
     bool ok = false; int value = text.trimmed().toInt(&ok);
@@ -48,89 +51,142 @@ MainWindow::MainWindow() {
     connect(&cpuRefresh_, &QTimer::timeout, this, [this] { runCpu(); });
     connect(&pageRefresh_, &QTimer::timeout, this, [this] { runPages(); });
     setWindowTitle("OS Lab · 操作系统算法可视化平台"); resize(1320, 960); setMinimumSize(1080, 760);
-    setStyleSheet(R"(
-        QWidget { font-family: 'Microsoft YaHei UI', 'Noto Sans CJK SC', sans-serif; font-size: 13px; color: #20313f; }
-        QMainWindow, QStackedWidget { background: #f3f5f5; }
-        QFrame#sidebar { background: #172d39; border: none; }
-        QLabel#brand { color: #ffffff; font-size: 26px; font-weight: 700; }
-        QLabel#sideText { color: #a8c0c8; font-size: 12px; }
-        QLabel#sideBadge { color: #8fddc4; font-size: 12px; }
-        QListWidget { background: transparent; border: none; color: #b7cbd3; outline: none; }
-        QListWidget::item { padding: 15px 12px; margin: 4px 0; border-radius: 7px; }
-        QListWidget::item:selected { background: #2a4854; color: white; }
-        QLabel#eyebrow { color: #138b80; font-size: 11px; font-weight: 700; }
-        QLabel#title { font-size: 28px; font-weight: 700; }
-        QLabel#muted { color: #6a7681; }
-        QLabel#section { font-size: 15px; font-weight: 700; }
-        QLabel#stats { background: #e5f1ed; border-radius: 8px; padding: 14px; color: #176b60; font-size: 16px; font-weight: 600; }
-        QLabel#message { color: #986433; }
-        QFrame#card { background: white; border: 1px solid #e0e6e7; border-radius: 10px; }
-        QPushButton { background: white; border: 1px solid #ccd7da; border-radius: 6px; padding: 8px 14px; }
-        QPushButton:hover { background: #eaf2ef; border-color: #138b80; }
-        QPushButton#primary { background: #138b80; border-color: #138b80; color: white; font-weight: 600; }
-        QPushButton:disabled { color: #a9b1b8; background: #edf0f1; border-color: #e1e5e6; }
-        QComboBox, QSpinBox, QLineEdit { background: white; border: 1px solid #ccd7da; border-radius: 5px; padding: 7px; }
-        QSpinBox { padding-right: 30px; min-width: 42px; }
-        QSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 26px; border-left: 1px solid #ccd7da; border-bottom: 1px solid #ccd7da; border-top-right-radius: 5px; background: #f1f6f4; }
-        QSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 26px; border-left: 1px solid #ccd7da; border-bottom-right-radius: 5px; background: #f1f6f4; }
-        QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: #dcefe8; }
-        QSpinBox::up-button:pressed, QSpinBox::down-button:pressed { background: #b9ddcf; }
-        QSpinBox::up-button:disabled, QSpinBox::down-button:disabled { background: #edf0f1; }
-        QSpinBox::up-arrow { image: url(:/icons/arrow-up.svg); width: 12px; height: 8px; }
-        QSpinBox::down-arrow { image: url(:/icons/arrow-down.svg); width: 12px; height: 8px; }
-        QTableWidget { background: white; alternate-background-color: #f7f9f9; border: 1px solid #e3e8ea; gridline-color: #edf0f1; selection-background-color: #dcefe8; selection-color: #20313f; }
-        QHeaderView::section { background: #f1f5f5; color: #60727e; border: none; padding: 8px; font-size: 12px; }
-        QScrollArea { border: none; background: transparent; }
-        QSlider::groove:horizontal { height: 5px; background: #dce5e4; border-radius: 2px; }
-        QSlider::handle:horizontal { background: #138b80; width: 14px; margin: -5px 0; border-radius: 7px; }
-    )");
-    auto* root = new QWidget; auto* layout = new QHBoxLayout(root); layout->setContentsMargins(0, 0, 0, 0); layout->setSpacing(0);
-    auto* sidebar = new QFrame; sidebar->setObjectName("sidebar"); sidebar->setFixedWidth(214);
-    auto* side = new QVBoxLayout(sidebar); side->setContentsMargins(22, 30, 22, 24); side->setSpacing(18);
-    side->addWidget(label("OS Lab", "brand")); side->addWidget(label("ALGORITHM VISUALIZER", "sideText")); side->addSpacing(28);
-    auto* nav = new QListWidget; nav->addItems({"01   CPU 调度", "02   页面置换", "03   银行家算法", "04   磁盘调度"}); side->addWidget(nav);
-    side->addWidget(label("●  本地算法实验室", "sideBadge"));
-    side->addWidget(label("基于实验 3 / 5 / 6 / 7 演进\nC++17 · Qt 6 · CMake\nv2.1  /  可复现的算法轨迹", "sideText"));
-    stack_ = new QStackedWidget; stack_->addWidget(buildCpu()); stack_->addWidget(buildPages());
-    banker_=new BankerWidget;disk_=new DiskSchedulerWidget;
-    stack_->addWidget(osvui::scrollPage(banker_));stack_->addWidget(osvui::scrollPage(disk_));
+    auto palette = QApplication::palette();
+    palette.setColor(QPalette::Window, QColor("#191a1c"));
+    palette.setColor(QPalette::Base, QColor("#1b1d1f"));
+    palette.setColor(QPalette::WindowText, QColor("#e5e6e4"));
+    palette.setColor(QPalette::Text, QColor("#e5e6e4"));
+    palette.setColor(QPalette::Button, QColor("#303235"));
+    palette.setColor(QPalette::ButtonText, QColor("#e5e6e4"));
+    palette.setColor(QPalette::Highlight, QColor("#39594e"));
+    QApplication::setPalette(palette);
+    QFile theme(":/icons/lab.qss");
+    if (theme.open(QIODevice::ReadOnly)) setStyleSheet(QString::fromUtf8(theme.readAll()));
+    const QIcon mark(":/icons/logo.svg");
+    setWindowIcon(mark);
+    auto* root = new QWidget;
+    root->setObjectName("workspace");
+    auto* layout = new QHBoxLayout(root);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    auto* sidebar = new QFrame;
+    sidebar->setObjectName("sidebar");
+    sidebar->setFixedWidth(194);
+    auto* side = new QVBoxLayout(sidebar);
+    side->setContentsMargins(15, 24, 15, 24);
+    side->setSpacing(12);
+    auto* brand = new QHBoxLayout;
+    auto* icon = new QLabel;
+    icon->setPixmap(mark.pixmap(30,30));
+    brand->addWidget(icon);
+    brand->addWidget(label("OS Lab", "brand"), 1);
+    side->addLayout(brand);
+    side->addWidget(label("操作系统算法可视化", "sideText"));
+    side->addSpacing(26);
+    auto* nav = new QListWidget;
+    nav->setIconSize(QSize(21,21));
+    nav->setCursor(Qt::PointingHandCursor);
+    nav->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    for (const auto& [file, title] : std::vector<std::pair<QString,QString>>{
+        {"home","实验首页"}, {"cpu","CPU 调度"}, {"pages","页面置换"}, {"bank","银行家算法"}, {"disk","磁盘调度"}})
+        new QListWidgetItem(QIcon(":/icons/" + file + ".svg"), "  " + title, nav);
+    side->addWidget(nav, 1);
+    side->addWidget(label("版本 2.2", "sideText"));
+    stack_ = new QStackedWidget;
+    auto* home = new osvui::Dashboard(nav);
+    stack_->addWidget(home);
+    stack_->addWidget(buildCpu());
+    stack_->addWidget(buildPages());
+    banker_=new BankerWidget;
+    disk_=new DiskSchedulerWidget;
+    stack_->addWidget(osvui::scrollPage(banker_));
+    stack_->addWidget(osvui::scrollPage(disk_));
     layout->addWidget(sidebar); layout->addWidget(stack_, 1); setCentralWidget(root);
-    connect(nav, &QListWidget::currentRowChanged, this, [this](int row) { stopPlayback(); stack_->setCurrentIndex(row); });
-    nav->setCurrentRow(0);
-    timer_.setInterval(700);
-    connect(&timer_, &QTimer::timeout, this, [this] {
-        if (step_ + 1 < int(pages_.steps.size())) { ++step_; renderStep(); }
-        else stopPlayback();
+    const QList<osvui::ReplayBar*> bars{cpuReplay_,pageReplay_,banker_->playback(),disk_->playback()};
+    auto present=[this,sidebar,bars](bool on){
+        if(on==presentation_ || stack_->currentIndex()==0)return;
+        presentation_=on;
+        sidebar->setVisible(!on);
+        for(auto* bar:bars)bar->setFocusMode(on);
+        for(auto* widget:stack_->findChildren<QWidget*>())
+            if(widget->objectName()=="settings"||widget->property("parameters").toBool())
+                widget->setVisible(!on);
+        if(on){
+            oldState_=windowState();
+            showFullScreen();
+        }else setWindowState(oldState_);
+    };
+    for(auto* bar:bars)bar->toggleFocus=[this,present]{present(!presentation_);};
+    connect(new QShortcut(QKeySequence(Qt::Key_F11),this), &QShortcut::activated,this,[this,present]{present(!presentation_);});
+    connect(new QShortcut(QKeySequence(Qt::Key_Escape),this), &QShortcut::activated,this,[present]{present(false);});
+    auto remember=[this,nav,home](int row){
+        QString value;
+        if(row==1&&!schedule_.timeline.empty())
+            value=QString("%1   ·   平均等待 %2   ·   CPU 利用率 %3%").arg(cpuAlgorithm_->currentText().section(" ·",0,0),
+                number(schedule_.averageWaiting),number(schedule_.utilization*100));
+        if(row==2&&!pages_.steps.empty())
+            value=QString("%1   ·   已访问 %2 / %3   ·   全程缺页 %4").arg(pageAlgorithm_->currentText()).arg(step_+1).arg(pages_.steps.size()).arg(pages_.faults);
+        if(row==3)value=banker_->summary();
+        if(row==4)value=disk_->summary();
+        home->remember(row,nav->item(row)->text(),value);
+    };
+    connect(nav,&QListWidget::currentRowChanged,this,[this,remember,present,bars](int row){
+        int last=stack_->currentIndex();
+        if(last>0){
+            if(presentation_)present(false);
+            bars[last-1]->stop();
+            if(last==1&&cpuRefresh_.isActive())runCpu();
+            if(last==2&&pageRefresh_.isActive())runPages();
+            remember(last);
+        }
+        stack_->setCurrentIndex(row);
     });
+    nav->setCurrentRow(0);
     setCpuExample(); runCpu(); runPages();
 }
 
 QWidget* MainWindow::buildCpu() {
-    auto* page = new QWidget; auto* outer = new QVBoxLayout(page); outer->setContentsMargins(28, 24, 28, 24); outer->setSpacing(12);
-    outer->addWidget(label("PROCESS MANAGEMENT  /  01", "eyebrow"));
-    outer->addWidget(label("CPU 调度实验室", "title"));
-    outer->addWidget(label("已备好示例，无需初始化。双击单元格编辑；修改后自动更新，切换策略可直接比较。", "muted"));
-    QVBoxLayout* content; outer->addWidget(card(content));
+    auto* page = new QWidget; auto* outer = new QVBoxLayout(page); outer->setContentsMargins(24, 18, 24, 18); outer->setSpacing(9);
+    outer->addWidget(label("CPU 调度", "title"));
+    QVBoxLayout* content; auto* params=card(content);params->setProperty("parameters",true);outer->addWidget(params);
     auto* controls = new QHBoxLayout;
     controls->addWidget(label("调度策略")); cpuAlgorithm_ = new QComboBox;
     cpuAlgorithm_->addItems({"FCFS · 先来先服务", "SJF · 短作业优先", "SRTF · 最短剩余时间", "RR · 时间片轮转", "Priority · 非抢占优先级"});
     controls->addWidget(cpuAlgorithm_, 1); controls->addWidget(label("时间片")); quantum_ = new QSpinBox; quantum_->setRange(1, 10000); quantum_->setValue(2); quantum_->setEnabled(false); controls->addWidget(quantum_);
-    auto* run = button("立即更新  →", "primary"); controls->addWidget(run); content->addLayout(controls);
-    auto* inputHeading = new QHBoxLayout; inputHeading->addWidget(label("01  进程参数", "section")); inputHeading->addStretch();
+    auto* run = button("立即更新"); controls->addWidget(run); content->addLayout(controls);
     auto* add = button("＋ 进程"); auto* remove = button("删除选中"); auto* example = button("载入示例");
-    inputHeading->addWidget(add); inputHeading->addWidget(remove); inputHeading->addWidget(example); content->addLayout(inputHeading);
-    input_ = table({"PID", "到达时间", "运行时间", "优先级（越小越优先）"}, true); input_->verticalHeader()->setDefaultSectionSize(26); input_->setFixedHeight(150); content->addWidget(input_);
+    controls->addWidget(add); controls->addWidget(remove); controls->addWidget(example);
+    input_ = table({"PID", "到达时间", "运行时间", "优先级（越小越优先）"}, true); input_->verticalHeader()->setDefaultSectionSize(26); input_->setFixedHeight(138); content->addWidget(input_);
     cpuMessage_ = label("", "message"); content->addWidget(cpuMessage_);
     cpuHelp_ = label("", "muted"); content->addWidget(cpuHelp_);
-    cpuStats_ = label("", "stats"); outer->addWidget(cpuStats_);
+    cpuStats_ = new osvui::Metrics({"全程平均等待","全程平均周转","全程 CPU 利用率"}); outer->addWidget(cpuStats_);
     QVBoxLayout* result; outer->addWidget(card(result), 1);
-    auto* chartHeading = new QHBoxLayout; chartHeading->addWidget(label("02  调度轨迹", "section")); chartHeading->addWidget(label("橙色箭头＝到达 · 等宽片段内按时间定位 · Δt＝时长 · 可滚动", "muted"), 1);
-    cpuExport_ = button("导出 CSV"); chartHeading->addWidget(cpuExport_); result->addLayout(chartHeading);
-    auto* scroll = new QScrollArea; scroll->setWidgetResizable(true); scroll->setFixedHeight(220);
-    gantt_ = new GanttChart; scroll->setWidget(gantt_); result->addWidget(scroll);
-    auto* tabs = new QTabWidget;
+    auto* liveHeading=new QHBoxLayout;
+    liveHeading->addWidget(label("进程流转","section"));
+    cpuEventText_=label("","muted");
+    liveHeading->addWidget(cpuEventText_,1);
+    cpuExport_=button("导出 CSV");
+    liveHeading->addWidget(cpuExport_);
+    result->addLayout(liveHeading);
+    auto* queueScroll=new QScrollArea;
+    queueScroll->setWidgetResizable(true);
+    queueScroll->setFixedHeight(170);
+    queue_=new osvui::QueueView;
+    queueScroll->setWidget(queue_);
+    result->addWidget(queueScroll);
+    cpuReplay_=new osvui::ReplayBar;
+    cpuReplay_->changed=[this](int step){renderCpu(step);};
+    cpuReplay_->playingChanged=[this](bool playing){if(!playing)queue_->settle();};
+    result->addWidget(cpuReplay_);
+    auto* tabs=new QTabWidget;
+    tabs->setMinimumHeight(254);
+    ganttScroll_=new QScrollArea;
+    ganttScroll_->setWidgetResizable(true);
+    gantt_=new GanttChart;
+    ganttScroll_->setWidget(gantt_);
+    tabs->addTab(ganttScroll_,"甘特图   ·   橙色箭头表示到达");
     cpuResults_ = table({"PID", "完成时间", "等待时间", "周转时间", "带权周转"}); tabs->addTab(cpuResults_, "进程指标");
-    cpuCompare_ = table({"策略", "平均等待", "平均周转", "CPU 利用率"}); tabs->addTab(cpuCompare_, "同组输入 · 全策略对比");
+    cpuCompare_ = table({"策略", "平均等待", "平均周转", "CPU 利用率"}); tabs->addTab(cpuCompare_, "策略对比");
     result->addWidget(tabs, 1);
     connect(run, &QPushButton::clicked, this, [this] { runCpu(); });
     connect(example, &QPushButton::clicked, this, [this] { setCpuExample(); runCpu(); });
@@ -154,35 +210,33 @@ QWidget* MainWindow::buildCpu() {
     connect(cpuAlgorithm_, &QComboBox::currentIndexChanged, this, [this](int index) { quantum_->setEnabled(index == 3); runCpu(); });
     connect(quantum_, &QSpinBox::valueChanged, this, [this] { runCpu(); });
     connect(cpuExport_, &QPushButton::clicked, this, [this] { exportCpu(); });
-    page->setMinimumHeight(900);
+    outer->setSizeConstraint(QLayout::SetMinimumSize);
     auto* pageScroll = new QScrollArea; pageScroll->setWidgetResizable(true); pageScroll->setWidget(page);
     return pageScroll;
 }
 
 QWidget* MainWindow::buildPages() {
-    auto* page = new QWidget; auto* outer = new QVBoxLayout(page); outer->setContentsMargins(28, 24, 28, 24); outer->setSpacing(12);
-    outer->addWidget(label("MEMORY MANAGEMENT  /  02", "eyebrow")); outer->addWidget(label("页面置换实验室", "title"));
-    outer->addWidget(label("示例已就绪，直接点击下一步或播放。修改序列、物理块数或算法后自动重新演示，无需初始化。", "muted"));
-    QVBoxLayout* input; outer->addWidget(card(input));
+    auto* page = new QWidget; auto* outer = new QVBoxLayout(page); outer->setContentsMargins(24, 18, 24, 18); outer->setSpacing(9);
+    outer->addWidget(label("页面置换", "title"));
+    QVBoxLayout* input; auto* params=card(input);params->setProperty("parameters",true);outer->addWidget(params);
     auto* controls = new QHBoxLayout;
     controls->addWidget(label("置换策略")); pageAlgorithm_ = new QComboBox; pageAlgorithm_->addItems({"FIFO", "LRU", "CLOCK", "OPT"}); pageAlgorithm_->setCurrentIndex(2); controls->addWidget(pageAlgorithm_);
     controls->addWidget(label("物理块")); frameCount_ = new QSpinBox; frameCount_->setRange(1, 16); frameCount_->setValue(3); controls->addWidget(frameCount_); controls->addStretch();
-    auto* example = button("恢复示例"); controls->addWidget(example); auto* run = button("从头演示  →", "primary"); controls->addWidget(run); input->addLayout(controls);
+    auto* example = button("恢复示例"); controls->addWidget(example); auto* run = button("从头演示"); controls->addWidget(run); input->addLayout(controls);
     references_ = new QLineEdit("7 0 1 2 0 3 0 4 2 3 0 3 2"); references_->setPlaceholderText("非负页面编号，空格或逗号分隔，最多 500 项"); input->addWidget(references_);
     pageMessage_ = label("", "message"); input->addWidget(pageMessage_);
     pageHelp_ = label("", "muted"); input->addWidget(pageHelp_);
-    pageStats_ = label("", "stats"); outer->addWidget(pageStats_);
+    pageStats_ = new osvui::Metrics({"已访问","当前缺页","当前缺页率","全程缺页"}); outer->addWidget(pageStats_);
     QVBoxLayout* visual; outer->addWidget(card(visual));
-    auto* heading = new QHBoxLayout; heading->addWidget(label("01  物理页框快照", "section")); heading->addStretch(); pageExport_ = button("导出 CSV"); heading->addWidget(pageExport_); visual->addLayout(heading);
+    auto* heading = new QHBoxLayout; heading->addWidget(label("物理页框", "section")); heading->addStretch(); pageExport_ = button("导出 CSV"); heading->addWidget(pageExport_); visual->addLayout(heading);
     frames_ = new FrameChart; visual->addWidget(frames_);
     lruOrder_ = label("", "muted"); visual->addWidget(lruOrder_);
-    auto* playback = new QHBoxLayout; previous_ = button("← 上一步"); play_ = button("自动播放", "primary"); next_ = button("下一步 →");
-    playback->addWidget(previous_); playback->addWidget(play_); playback->addWidget(next_);
-    stepSlider_ = new QSlider(Qt::Horizontal); playback->addWidget(stepSlider_, 1); stepLabel_ = label("初始状态", "muted"); playback->addWidget(stepLabel_); visual->addLayout(playback);
-    visual->addWidget(label("每一步处理一次访问；拖动或上一步会暂停。播完后再次播放可重播。绿色＝本次访问，橙色＝LRU 淘汰候选；命中不会换出页面。", "muted"));
-    QVBoxLayout* history; outer->addWidget(card(history), 1); history->addWidget(label("02  访问轨迹与对比", "section"));
-    auto* tabs = new QTabWidget; pageHistory_ = table({}); tabs->addTab(pageHistory_, "已访问页面 · 固定页框");
-    pageCompare_ = table({"策略", "访问次数", "缺页次数", "缺页率"}); tabs->addTab(pageCompare_, "完整序列 · 全策略对比"); history->addWidget(tabs);
+    pageReplay_=new osvui::ReplayBar;
+    pageReplay_->changed=[this](int index){step_=index-1;renderStep();};
+    visual->addWidget(pageReplay_);
+    QVBoxLayout* history; outer->addWidget(card(history), 1); history->addWidget(label("访问记录", "section"));
+    auto* tabs = new QTabWidget; pageHistory_ = table({}); tabs->addTab(pageHistory_, "页框变化");
+    pageCompare_ = table({"策略", "访问次数", "缺页次数", "缺页率"}); tabs->addTab(pageCompare_, "策略对比"); history->addWidget(tabs);
     connect(run, &QPushButton::clicked, this, [this] { runPages(); });
     connect(example, &QPushButton::clicked, this, [this] {
         const QSignalBlocker a(references_), b(frameCount_);
@@ -192,25 +246,19 @@ QWidget* MainWindow::buildPages() {
     connect(references_, &QLineEdit::returnPressed, this, [this] { runPages(); });
     connect(frameCount_, &QSpinBox::valueChanged, this, [this] { runPages(); });
     connect(pageAlgorithm_, &QComboBox::currentIndexChanged, this, [this] { runPages(); });
-    connect(previous_, &QPushButton::clicked, this, [this] { stopPlayback(); if (step_ >= 0) --step_; renderStep(); });
-    connect(next_, &QPushButton::clicked, this, [this] { stopPlayback(); if (step_ + 1 < int(pages_.steps.size())) ++step_; renderStep(); });
-    connect(play_, &QPushButton::clicked, this, [this] {
-        if (timer_.isActive()) { stopPlayback(); return; }
-        if (pages_.steps.empty()) return;
-        if (step_ + 1 == int(pages_.steps.size())) { step_ = -1; renderStep(); }
-        timer_.start(); play_->setText("暂停");
-    });
-    connect(stepSlider_, &QSlider::valueChanged, this, [this](int value) { stopPlayback(); step_ = value - 1; renderStep(); });
     connect(pageExport_, &QPushButton::clicked, this, [this] { exportPages(); });
-    page->setMinimumHeight(900);
+    page->setMinimumHeight(840);
     auto* pageScroll = new QScrollArea; pageScroll->setWidgetResizable(true); pageScroll->setWidget(page);
     return pageScroll;
 }
 
 void MainWindow::setCpuExample() {
-    const QSignalBlocker blocker(input_); input_->setRowCount(4);
-    const int values[4][4] = {{1, 0, 5, 2}, {2, 1, 3, 1}, {3, 2, 4, 3}, {4, 4, 2, 2}};
-    for (int i = 0; i < 4; ++i) for (int j = 0; j < 4; ++j) cell(input_, i, j, QString::number(values[i][j]));
+    const QSignalBlocker blocker(input_); input_->setRowCount(int(osvui::cpuExample.size()));
+    for (int i = 0; i < input_->rowCount(); ++i) {
+        const auto& p = osvui::cpuExample.at(i);
+        int fields[] = {p.pid, p.arrival, p.burst, p.priority};
+        for (int j = 0; j < 4; ++j) cell(input_, i, j, QString::number(fields[j]));
+    }
     invalidateCpu();
 }
 std::vector<osv::Process> MainWindow::readProcesses() const {
@@ -223,8 +271,10 @@ std::vector<osv::Process> MainWindow::readProcesses() const {
     return processes;
 }
 void MainWindow::invalidateCpu() {
+    cpuMessage_->show();
+    cpuEvents_.clear();finished_.clear();cpuReplay_->setCount(0);
     schedule_ = {}; cpuResults_->setRowCount(0); cpuCompare_->setRowCount(0); gantt_->setResult(schedule_);
-    cpuExport_->setEnabled(false); cpuStats_->setText("正在更新"); cpuMessage_->setText("参数已变更，停止编辑后自动更新。");
+    cpuExport_->setEnabled(false); cpuStats_->display(); cpuMessage_->setText("参数已变更，停止编辑后自动更新。");
 }
 void MainWindow::runCpu() {
     cpuRefresh_.stop();
@@ -246,19 +296,57 @@ void MainWindow::runCpu() {
             for (int j = 0; j < values.size(); ++j) cell(cpuResults_, i, j, values[j]);
         }
         gantt_->setResult(schedule_);
-        cpuStats_->setText(QString("平均等待  %1     ·     平均周转  %2     ·     CPU 利用率  %3%").arg(number(schedule_.averageWaiting), number(schedule_.averageTurnaround), number(100 * schedule_.utilization)));
+        cpuEvents_=osv::cpuEvents(schedule_,static_cast<osv::Scheduling>(cpuAlgorithm_->currentIndex()));
+        for(const auto& event:cpuEvents_)if(event.action==osv::CpuAction::Finish)finished_.push_back(event.subject);
+        cpuReplay_->setCount(int(cpuEvents_.size()));
+        cpuStats_->display({number(schedule_.averageWaiting), number(schedule_.averageTurnaround), number(100 * schedule_.utilization)+"%"});
         cpuCompare_->setRowCount(5);
         for (int i = 0; i < 5; ++i) {
             auto r = osv::StandardScheduler(static_cast<osv::Scheduling>(i), quantum_->value()).run(input);
             cell(cpuCompare_, i, 0, cpuAlgorithm_->itemText(i).section(" ·", 0, 0)); cell(cpuCompare_, i, 1, number(r.averageWaiting)); cell(cpuCompare_, i, 2, number(r.averageTurnaround)); cell(cpuCompare_, i, 3, number(r.utilization * 100) + "%");
         }
-        cpuExport_->setEnabled(true); cpuMessage_->setText("模拟完成 · 利用率以 t=0 到最后完成时刻为统计区间；不计上下文切换开销。");
+        cpuExport_->setEnabled(true); cpuMessage_->hide();
     } catch (const std::exception& e) { cpuMessage_->setText(QString("无法模拟：%1").arg(QString::fromUtf8(e.what()))); }
 }
-void MainWindow::stopPlayback() { timer_.stop(); if (play_) play_->setText("自动播放"); }
+void MainWindow::renderCpu(int step) {
+    if(cpuEvents_.empty()){
+        queue_->display({0,-1,-1,0,0,osv::CpuAction::Idle,{}},{},0,1,false);
+        cpuEventText_->clear();
+        cpuEventIndex_=0;
+        return;
+    }
+    const QStringList pick={"按到达顺序取队首","选运行时间最短者","选剩余时间最短者","取队首，运行 min(时间片, 剩余时间)","选优先级数值最小者"};
+    const int policy=cpuAlgorithm_->currentIndex();
+    QStringList code={"ready ← ∅，按到达时间排序","ready.insert(新到达进程)",
+                      "if ready.empty() and CPU 空闲 → 等待到达","CPU ← "+pick[policy],
+                      "if remaining = 0 → completion[PID] ← t"};
+    if(policy==3)code<<"接收片末到达进程后，ready.push_back(未完成进程)";
+    if(policy==2)code<<"若出现更短任务，抢占并按剩余时间重新排队";
+    osv::CpuEvent initial{0,-1,-1,0,0,osv::CpuAction::Idle,{}};
+    const auto& e=step?cpuEvents_[step-1]:initial;
+    int line=0;
+    QString message="队首在左侧。下方甘特图随回放展开。";
+    const QString pid=QString("P%1").arg(e.subject);
+    if(step)switch(e.action){
+    case osv::CpuAction::Arrive: line=1;message=pid+" 到达，进入就绪队列";break;
+    case osv::CpuAction::Idle: line=2;message="暂无就绪进程，CPU 空闲";break;
+    case osv::CpuAction::Dispatch: line=3;message=pid+" 获得 CPU";break;
+    case osv::CpuAction::Finish: line=4;message=pid+" 完成运行";break;
+    case osv::CpuAction::Requeue: line=5;message=pid+" 时间片用完，返回队尾";break;
+    case osv::CpuAction::Preempt: line=5;message=pid+" 被抢占，重新进入就绪队列";break;
+    }
+    cpuReplay_->showCode(code,line);
+    cpuEventText_->setText(QString("t = %1    ·    %2").arg(e.time).arg(message));
+    std::vector<int> done;
+    for(const auto& p:finished_)if(int(done.size())<e.completed)done.push_back(p);
+    queue_->display(e,done,int(schedule_.arrivals.size()),cpuReplay_->rate(),step==cpuEventIndex_+1);
+    cpuEventIndex_=step;
+    const int x=gantt_->showTime(step?e.time:0);
+    ganttScroll_->ensureVisible(x,40,60,0);
+}
 void MainWindow::invalidatePages() {
-    stopPlayback(); pages_ = {}; step_ = -1; pageCompare_->setRowCount(0); pageHistory_->setColumnCount(0);
-    pageExport_->setEnabled(false); pageMessage_->setText("停止输入后自动更新；支持空格、逗号、分号分隔。"); renderStep();
+    pages_ = {}; pageReplay_->setCount(0); pageCompare_->setRowCount(0); pageHistory_->setColumnCount(0);
+    pageExport_->setEnabled(false); pageMessage_->setText("停止输入后自动更新；支持空格、逗号、分号分隔。");
 }
 void MainWindow::runPages() {
     pageRefresh_.stop();
@@ -280,10 +368,10 @@ void MainWindow::runPages() {
             cell(pageCompare_, i, 0, pageAlgorithm_->itemText(i)); cell(pageCompare_, i, 1, QString::number(refs.size())); cell(pageCompare_, i, 2, QString::number(r.faults)); cell(pageCompare_, i, 3, number(r.faultRate * 100) + "%");
         }
         pageHistory_->setRowCount(frameCount_->value() + 2);
-        QStringList rows; for (int i = 0; i < frameCount_->value(); ++i) rows << QString("Frame %1").arg(i + 1); rows << "结果" << "淘汰页";
+        QStringList rows; for (int i = 0; i < frameCount_->value(); ++i) rows << QString("页框 %1").arg(i + 1); rows << "结果" << "淘汰页";
         pageHistory_->setVerticalHeaderLabels(rows); pageHistory_->verticalHeader()->show();
         pageHistory_->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed); pageHistory_->horizontalHeader()->setDefaultSectionSize(66);
-        pageExport_->setEnabled(true); renderStep();
+        pageExport_->setEnabled(true); pageReplay_->setCount(int(pages_.steps.size()));
     } catch (const std::exception& e) { pageMessage_->setText(QString("无法模拟：%1").arg(QString::fromUtf8(e.what()))); }
 }
 void MainWindow::renderStep() {
@@ -293,17 +381,25 @@ void MainWindow::renderStep() {
     if (pageAlgorithm_->currentIndex() == 1) {
         QStringList order;
         if (step_ >= 0) for (int f : pages_.steps[step_].lruOrder)
-            order << QString("Frame %1〔页 %2〕").arg(f + 1).arg(pages_.steps[step_].frames[f]);
+            order << QString("页框 %1〔页 %2〕").arg(f + 1).arg(pages_.steps[step_].frames[f]);
         QString candidate = "存在空闲块，下次缺页先填空，不换出页面。";
         if (step_ >= 0 && pages_.steps[step_].nextVictim >= 0) {
             int f = pages_.steps[step_].nextVictim;
-            candidate = QString("若下一次访问缺页，将换出 Frame %1〔页 %2〕；若命中，只更新顺序。").arg(f + 1).arg(pages_.steps[step_].frames[f]);
+            candidate = QString("若下一次访问缺页，将换出页框 %1〔页 %2〕；若命中，只更新顺序。").arg(f + 1).arg(pages_.steps[step_].frames[f]);
         }
         lruOrder_->setText(QString("LRU 顺序（最久未访问 → 最近访问）：%1\n%2").arg(order.isEmpty() ? "尚未访问" : order.join(" → "), candidate));
     }
-    previous_->setEnabled(has && step_ >= 0); next_->setEnabled(has && step_ + 1 < int(pages_.steps.size())); play_->setEnabled(has);
-    { const QSignalBlocker blocker(stepSlider_); stepSlider_->setRange(0, int(pages_.steps.size())); stepSlider_->setValue(step_ + 1); stepSlider_->setEnabled(has); }
-    stepLabel_->setText(QString("%1 / %2 步").arg(step_ + 1).arg(pages_.steps.size()));
+    if(has){
+        const QStringList victims={"淘汰最早装入的页","淘汰最久未使用的页","从指针开始清除 R=1，遇到 R=0 换入并前移","淘汰未来最晚使用的页"};
+        const QStringList hits={"命中，保持装入顺序","命中，更新最近访问顺序","命中，置访问位 R=1","命中，保留当前页框"};
+        const int policy=pageAlgorithm_->currentIndex();
+        int line=0;
+        if(step_>=0){
+            const auto& access=pages_.steps[step_];
+            line=!access.fault?1:access.replacedPage<0?2:3;
+        }
+        pageReplay_->showCode({"初始化页框，按顺序读取访问串",hits[policy],"缺页且有空闲块，装入新页","缺页且无空闲块，"+victims[policy]},line);
+    }
     int faults = 0;
     pageHistory_->setColumnCount(step_ + 1);
     for (int i = 0; i <= step_; ++i) {
@@ -311,24 +407,25 @@ void MainWindow::renderStep() {
         pageHistory_->setHorizontalHeaderItem(i, new QTableWidgetItem(QString("%1: %2").arg(i + 1).arg(s.requestedPage)));
         for (int f = 0; f < count; ++f) {
             cell(pageHistory_, f, i, s.frames[f] < 0 ? "—" : QString::number(s.frames[f]));
-            if (f == s.touchedFrame) pageHistory_->item(f, i)->setBackground(QColor(s.fault ? "#f8ead8" : "#e2f3ed"));
+            if (f == s.touchedFrame) pageHistory_->item(f, i)->setBackground(QColor(s.fault ? "#614027" : "#314a40"));
         }
         cell(pageHistory_, count, i, s.fault ? "缺页" : "命中"); cell(pageHistory_, count + 1, i, s.replacedPage < 0 ? "—" : QString::number(s.replacedPage));
     }
     if (step_ >= 0) pageHistory_->scrollToItem(pageHistory_->item(0, step_));
-    pageStats_->setText(has ? QString("已访问  %1     ·     当前缺页  %2     ·     当前缺页率  %3%     /     全程缺页  %4").arg(step_ + 1).arg(faults).arg(number(step_ < 0 ? 0 : faults * 100.0 / (step_ + 1))).arg(pages_.faults) : "等待生成轨迹");
+    if (has) pageStats_->display({QString::number(step_ + 1), QString::number(faults),
+        number(step_ < 0 ? 0 : faults * 100.0 / (step_ + 1))+"%", QString::number(pages_.faults)});
+    else pageStats_->display();
     if (!has) return;
-    if (step_ < 0) pageMessage_->setText("轨迹已就绪：当前为第 0 步，页框为空。直接点击下一步或自动播放；无需设置初始内存。");
+    if (step_ < 0) pageMessage_->setText("初始页框为空。点击下一步，处理第一次访问。");
     else {
         const auto& s = pages_.steps[step_];
-        QString message = QString("访问页 %1 → %2；Frame %3；%4").arg(s.requestedPage).arg(s.fault ? "缺页" : "命中").arg(s.touchedFrame + 1).arg(s.replacedPage < 0 ? "没有淘汰页面" : QString("淘汰页 %1").arg(s.replacedPage));
+        QString message = QString("访问页 %1 → %2；页框 %3；%4").arg(s.requestedPage).arg(s.fault ? "缺页" : "命中").arg(s.touchedFrame + 1).arg(s.replacedPage < 0 ? "没有淘汰页面" : QString("淘汰页 %1").arg(s.replacedPage));
         if (pageAlgorithm_->currentIndex() == 2) {
             QStringList cleared; for (int f : s.clearedFrames) cleared << QString::number(f + 1);
-            message += QString("；访问位清零：%1；下次从 Frame %2 扫描").arg(cleared.isEmpty() ? "无" : cleared.join(", ")).arg(s.hand + 1);
+            message += QString("；访问位清零：%1；下次从页框 %2 扫描").arg(cleared.isEmpty() ? "无" : cleared.join(", ")).arg(s.hand + 1);
         }
         pageMessage_->setText(message);
     }
-    if (step_ + 1 == int(pages_.steps.size())) stopPlayback();
 }
 
 void MainWindow::exportCpu() {
@@ -358,36 +455,62 @@ void MainWindow::exportPages() {
 
 bool MainWindow::smokeTest(const QString& directory) {
     // Exercise the same slots/widgets as interactive use, with no external service.
-    if (schedule_.processes.size() != 4 || pages_.steps.size() != 13 || !next_->isEnabled()) return false;
+    if (schedule_.processes.size() != 4 || pages_.steps.size() != 13 || !pageReplay_->available()) return false;
     for (int i = 0; i < 5; ++i) { cpuAlgorithm_->setCurrentIndex(i); if (schedule_.processes.size() != 4) return false; }
+    auto* nav=findChild<QListWidget*>();
+    if(!nav||stack_->currentIndex()!=0)return false;
+    if(!directory.isEmpty()){
+        if(!QDir().mkpath(directory)||!grab().save(directory+"/home.png"))return false;
+    }
+    auto* home=static_cast<osvui::Dashboard*>(stack_->widget(0));
+    for (int key : {Qt::Key_Right, Qt::Key_Left}) {
+        QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+        QApplication::sendEvent(home->preview, &press);
+        if (home->preview->currentTime() != (key == Qt::Key_Right ? 3 : 2)) return false;
+    }
+    auto choices=home->findChildren<QPushButton*>();
+    if(choices.size()<4)return false;
+    choices.first()->click();
+    if(stack_->currentIndex()!=1)return false;
     cpuAlgorithm_->setCurrentIndex(3); runCpu();
+    if(!cpuReplay_->smokeTest())return false;
+    cpuReplay_->seek(5);
+    if(cpuReplay_->activeLine()!=5||cpuEvents_[4].ready!=std::vector<int>({2,3,1}))return false;
+    cpuReplay_->toggleFocus();
+    if(!presentation_||nav->isVisible())return false;
+    cpuReplay_->toggleFocus();
+    if(presentation_||cpuReplay_->current()!=5)return false;
+    cpuReplay_->seek(15);
     if (!directory.isEmpty()) {
         if (!QDir().mkpath(directory)) return false;
-        stack_->setCurrentIndex(0); QApplication::processEvents();
+        queue_->settle(); QApplication::processEvents();
         if (!grab().save(directory + "/cpu.png")) return false;
     }
     input_->item(0, 2)->setText("0"); runCpu(); if (!schedule_.processes.empty() || cpuExport_->isEnabled()) return false;
     setCpuExample(); runCpu();
+    nav->setCurrentRow(0);
+    choices.last()->click();
+    if(stack_->currentIndex()!=1)return false;
+    nav->setCurrentRow(2);
     for (int i = 0; i < 4; ++i) { pageAlgorithm_->setCurrentIndex(i); if (pages_.steps.size() != 13) return false; }
-    pageAlgorithm_->setCurrentIndex(2); runPages(); next_->click(); if (step_ != 0) return false;
-    previous_->click(); if (step_ != -1) return false;
-    play_->click(); if (!timer_.isActive()) return false;
-    QMetaObject::invokeMethod(&timer_, "timeout", Qt::DirectConnection); if (step_ != 0) return false;
-    stopPlayback(); stepSlider_->setValue(8); if (step_ != 7) return false;
+    pageAlgorithm_->setCurrentIndex(2); runPages();
+    if(!pageReplay_->smokeTest())return false;
+    pageReplay_->seek(8);
+    if(step_!=7||pageReplay_->activeLine()!=3)return false;
     if (!directory.isEmpty()) {
-        findChild<QListWidget*>()->setCurrentRow(1); QApplication::processEvents();
+        QApplication::processEvents();
         if (!grab().save(directory + "/paging.png")) return false;
     }
-    pageAlgorithm_->setCurrentIndex(1); stepSlider_->setValue(4);
+    pageAlgorithm_->setCurrentIndex(1); pageReplay_->seek(4);
     if (pages_.steps[step_].nextVictim != 1) return false;
-    next_->click(); if (pages_.steps[step_].nextVictim != 2) return false;
-    previous_->click(); if (pages_.steps[step_].nextVictim != 1) return false;
-    stepSlider_->setValue(8);
+    pageReplay_->seek(5); if (pages_.steps[step_].nextVictim != 2) return false;
+    pageReplay_->seek(4); if (pages_.steps[step_].nextVictim != 1) return false;
+    pageReplay_->seek(8);
     if (!directory.isEmpty()) {
         QApplication::processEvents();
         if (!grab().save(directory + "/lru.png")) return false;
     }
-    references_->setText("1 x 2"); runPages(); if (!pages_.steps.empty() || play_->isEnabled()) return false;
+    references_->setText("1 x 2"); runPages(); if (!pages_.steps.empty() || pageReplay_->available()) return false;
     references_->setText("1 2 3"); runPages(); frameCount_->setValue(1);
     if (pages_.steps.size() != 3 || !pageExport_->isEnabled() || step_ != -1) return false;
     references_->setText("4 5 4");
@@ -396,10 +519,15 @@ bool MainWindow::smokeTest(const QString& directory) {
     if (pages_.steps.size() != 3 || pages_.steps[0].requestedPage != 4) return false;
     if(!banker_->smokeTest()||!disk_->smokeTest())return false;
     if(!directory.isEmpty()){
-        resize(1420,1160);
-        findChild<QListWidget*>()->setCurrentRow(2);banker_->showExampleStep(2);QApplication::processEvents();
+        resize(1320,860);
+        nav->setCurrentRow(3);banker_->showExampleStep(2);QApplication::processEvents();
         if(!grab().save(directory+"/banker.png"))return false;
-        findChild<QListWidget*>()->setCurrentRow(3);disk_->showExampleStep(10);QApplication::processEvents();
+        resize(1080,760);
+        banker_->findChild<QSlider*>()->setValue(2);
+        QApplication::processEvents();
+        if(!grab().save(directory+"/banker-compare.png"))return false;
+        resize(1320,1100);
+        nav->setCurrentRow(4);disk_->showExampleStep(10);QApplication::processEvents();
         if(!grab().save(directory+"/disk.png"))return false;
     }
     return true;

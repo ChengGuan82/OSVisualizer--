@@ -5,6 +5,8 @@ class BankerFlow;
 class BankerWidget final : public QWidget {
 public:
     explicit BankerWidget(QWidget* parent=nullptr);
+    osvui::ReplayBar* playback() const {return replay_;}
+    QString summary() const {return valid_?status_->text():QString();}
     bool smokeTest();
     void showExampleStep(int index);
 private:
@@ -16,7 +18,8 @@ private:
     QHBoxLayout* bars_;
     std::vector<QLabel*> texts_;
     std::vector<QProgressBar*> gauges_;
-    std::vector<QVariantAnimation*> animations_;
+    QScrollArea* cardScroll_;
+    std::vector<QLabel*> states_;
     void loadExample();
     void invalidate();
     void calculate();
@@ -25,7 +28,7 @@ private:
     QSpinBox *processCount_,*resourceCount_;
     QLineEdit* available_;
     QComboBox* example_;
-    QTableWidget *allocation_,*max_,*need_,*work_,*history_;
+    QTableWidget *allocation_,*max_,*need_;
     QLabel *status_,*message_,*sequence_;
     osvui::ReplayBar* replay_;
     QTimer refresh_;

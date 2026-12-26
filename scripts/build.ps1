@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0) { throw '测试运行库部署失败' }
 Copy-Item -LiteralPath "$QtRoot\plugins\platforms\qoffscreen.dll" -Destination "$projectRoot\build\platforms" -Force
 & (Join-Path (Split-Path $CMake) 'ctest.exe') --test-dir "$projectRoot\build" --output-on-failure
 if ($LASTEXITCODE -ne 0) { throw '测试失败' }
-$packageRoot = Join-Path $projectRoot 'Release\v2.1'
+$packageRoot = Join-Path $projectRoot 'Release\v2.2'
 New-Item -ItemType Directory -Force -Path $packageRoot | Out-Null
 Copy-Item -LiteralPath "$projectRoot\build\OSVisualizer.exe" -Destination $packageRoot -Force
 & "$QtRoot\bin\windeployqt.exe" --release --no-translations --no-opengl-sw --compiler-runtime "$packageRoot\OSVisualizer.exe"
@@ -29,4 +29,16 @@ Copy-Item -LiteralPath "$projectRoot\README.md" -Destination $packageRoot -Force
 Copy-Item -LiteralPath "$projectRoot\docs" -Destination $packageRoot -Recurse -Force
 Copy-Item -LiteralPath "$projectRoot\screenshots" -Destination $packageRoot -Recurse -Force
 Copy-Item -LiteralPath "$QtRoot\plugins\platforms\qoffscreen.dll" -Destination "$packageRoot\platforms" -Force
+$previousPlatform = $env:QT_QPA_PLATFORM
+$env:QT_QPA_PLATFORM = 'offscreen'
+$previewDir = Join-Path $projectRoot 'screenshots\v2.2'
+try {
+    $preview = Start-Process -FilePath "$packageRoot\OSVisualizer.exe" -WorkingDirectory $projectRoot -ArgumentList '--screenshots screenshots/v2.2' -WindowStyle Hidden -Wait -PassThru
+ } finally {
+    $env:QT_QPA_PLATFORM = $previousPlatform
+}
+if ($preview.ExitCode -ne 0) { throw '发布包界面验证失败' }
+Copy-Item -LiteralPath $previewDir -Destination "$packageRoot\screenshots" -Recurse -Force
+New-Item -ItemType Directory -Force -Path "$projectRoot\dist" | Out-Null
+Compress-Archive -Path "$packageRoot\*" -DestinationPath "$projectRoot\dist\OSVisualizer-v2.2-win64.zip" -Force
 Write-Host "构建、测试和打包完成：$packageRoot\OSVisualizer.exe"

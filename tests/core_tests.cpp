@@ -65,7 +65,17 @@ void testScheduling() {
     check(r.arrivals.size() == 3 && r.arrivals[1].pid == 2 && r.arrivals[1].arrival == 1, "arrival markers preserve original time inside a slice");
     check(std::abs(r.averageWaiting - 10.0 / 3) < 1e-9, "FCFS expected mean");
     r = cpu(p, Scheduling::RR); check(r.processes[0].completion == 12 && r.processes[1].completion == 9 && r.processes[2].completion == 11, "RR arrival-before-requeue fixture");
+    auto rr = cpuEvents(r, Scheduling::RR);
+    auto expiry = std::find_if(rr.begin(), rr.end(), [](const auto& e){return e.action == CpuAction::Requeue;});
+    check(expiry != rr.end() && expiry->time == 2 && expiry->ready == std::vector<int>({2,3,1}),
+          "RR simultaneous arrival before expired PID");
+    auto fcfs = cpuEvents(cpu(p), Scheduling::FCFS);
+    check(fcfs[2].running == 1 && fcfs[2].remaining == 4 && fcfs[2].ready == std::vector<int>{2},
+          "arrival inside uninterrupted execution");
     r = cpu({{1, 0, 8, 0}, {2, 1, 4, 0}, {3, 2, 2, 0}}, Scheduling::SRTF);
+    auto preempt = cpuEvents(r, Scheduling::SRTF);
+    check(preempt[3].action == CpuAction::Preempt && preempt[3].ready == std::vector<int>({2,1}),
+          "SRTF preemption sorted by remaining time");
     check(r.processes[0].completion == 14 && r.processes[1].completion == 7 && r.processes[2].completion == 4, "SRTF preemptions");
     r = cpu({{1, 0, 5, 1}, {2, 0, 2, 3}, {3, 0, 3, 2}}, Scheduling::SJF);
     check(r.timeline[0].pid == 2 && r.timeline[1].pid == 3, "SJF shortest ready first");
@@ -82,6 +92,8 @@ void testScheduling() {
     for (int a = 0; a < 5; ++a) {
         r = cpu({{1, 3, 2, 0}, {2, 9, 1, 0}}, static_cast<Scheduling>(a), 1);
         check(r.timeline[0].pid == -1 && r.timeline[0].end == 3 && r.processes[1].completion == 10, "initial and intermediate idle");
+        auto trace = cpuEvents(r, static_cast<Scheduling>(a));
+        check(trace.front().action == CpuAction::Idle && trace.back().completed == 2 && trace.back().time == 10, "idle recording and terminal state");
         scheduleInvariants({{1, 3, 2, 0}, {2, 9, 1, 0}}, r);
         r = cpu({{0, 4, 5, 0}}, static_cast<Scheduling>(a), 1); check(r.processes[0].waiting == 0, "single process");
     }
@@ -126,7 +138,19 @@ void randomizedTests() {
     for (int trial = 0; trial < 200; ++trial) {
         std::vector<Process> processes;
         for (int i = 0; i < 7; ++i) processes.push_back({i, int(rng() % 20), int(rng() % 8) + 1, int(rng() % 5)});
-        for (int a = 0; a < 5; ++a) scheduleInvariants(processes, cpu(processes, static_cast<Scheduling>(a), int(rng() % 5) + 1));
+        for (int a = 0; a < 5; ++a) {
+            auto strategy = static_cast<Scheduling>(a);
+            auto result = cpu(processes, strategy, int(rng() % 5) + 1);
+            scheduleInvariants(processes, result);
+            int admitted=0, last=0;
+            for (const auto& event : cpuEvents(result,strategy)) {
+                if (event.action==CpuAction::Arrive) ++admitted;
+                check(event.time>=last && event.time<=result.timeline.back().end, "event time follows timeline");
+                check(int(event.ready.size())+event.completed+(event.running>=0)==admitted, "all admitted processes accounted for");
+                check(std::find(event.ready.begin(),event.ready.end(),event.running)==event.ready.end(), "running PID not in ready queue");
+                last=event.time;
+            }
+        }
         std::vector<int> refs; for (int i = 0; i < 40; ++i) refs.push_back(int(rng() % 9));
         int capacity = int(rng() % 6) + 1;
         int optimum = page(refs, capacity, Replacement::OPT).faults;
